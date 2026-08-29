@@ -56,7 +56,7 @@ async function handle(sock,msg){
   if (!text) return;
   const low=text.toLowerCase();
 
-  if(['menu','halo','hai','hi','start','mulai'].includes(low) || text==='0'){
+  if(['Selamat siang pak/ibu','halo','hai','hi','start','mulai','P','assalamualaikum','selamat pagi pak/ibuk','selamat malam pak/ibuk'].includes(low) || text==='0'){
     sessions.delete(jid); return sendMenu(sock,jid);
   }
 
