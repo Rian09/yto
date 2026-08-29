@@ -56,7 +56,7 @@ async function handle(sock,msg){
   if (!text) return;
   const low=text.toLowerCase();
 
-  if([''].includes(low) || text==='0'){
+  if(['hallo','selamat malam pak','selamat malam buk','selamat malam','selamat pagi pak','selamat pagi buk ','selamat pagi','selamt siang pak','selamat siang buk','selamat siang','hallo ','P','','',].includes(low) || text==='0'){
     sessions.delete(jid); return sendMenu(sock,jid);
   }
 
@@ -72,7 +72,7 @@ async function handle(sock,msg){
     if(text==='4'){ sessions.set(jid,{mode:'cek'}); return sock.sendMessage(jid,{text:`🔎 *CEK STATUS PENGADUAN*\n\nMasukkan Nomor Pengaduan, contoh:\n*ADU-2026-0001*\n\nKetik *0* untuk kembali ke MENU.`}); }
     if(text==='5'){ return sock.sendMessage(jid,{text:`ℹ️ *INFORMASI PELAYANAN*\n\nLayanan ini digunakan untuk menerima pengaduan, aspirasi, dan informasi masyarakat. Setiap laporan akan diterima dan ditindaklanjuti sesuai ketentuan yang berlaku.\n\nKetik *0* untuk kembali ke MENU.`}); }
     if(text==='6'){ sessions.set(jid,{mode:'petugas'}); return sock.sendMessage(jid,{text:`👮 *BANTUAN / HUBUNGI PETUGAS*\n\nSilakan tuliskan pertanyaan atau kebutuhan Anda. Pesan akan diterima oleh sistem pelayanan.\n\nKetik *0* untuk kembali ke MENU.`}); }
-    return sock.sendMessage(jid,{text:`Maaf, pilihan tidak dikenali.\n\nSilakan ketik *MENU* untuk menampilkan menu layanan.`});
+    return sock.sendMessage(jid,{text:`Maaf, pilihan tidak dikenali.\n\nSilakan ketik *selamat pagi/selamat siang/selamat malam* untuk menampilkan menu layanan.`});
   }
 
   if(state.mode==='complaint'){
