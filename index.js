@@ -1,122 +1,154 @@
-const {
-  default: makeWASocket,
-  useMultiFileAuthState,
-  DisconnectReason,
-  fetchLatestBaileysVersion
-} = require('@whiskeysockets/baileys');
-const P = require('pino');
+const { Client, LocalAuth, Buttons, List } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
-const fs = require('fs');
 
-const DATA = './data/pengaduan.json';
-if (!fs.existsSync('./data')) fs.mkdirSync('./data', {recursive:true});
-if (!fs.existsSync(DATA)) fs.writeFileSync(DATA, '[]');
-
-const OPENING = `*🇮🇩 SELAMAT DATANG DI PORTAL PENGADUAN DAN ASPIRASI MASYARAKAT
-YONIF TP 953/HARIMAU RAWA 🇮🇩*
-
-Portal ini merupakan sarana komunikasi masyarakat untuk menyampaikan laporan pengaduan informasi serta aspirasi. Kami akan menerima dan menindaklanjutinya sesuai ketentuan yang berlaku
-
-*Apakah ada yang bisa kami bantu?*
-
-Silakan pilih layanan yang Anda perlukan:`;
-
-const MENU = `╭━━━━━━━━━━━━━━━━━━━━╮
-        🇮🇩 *MENU LAYANAN* 🇮🇩
-╰━━━━━━━━━━━━━━━━━━━━╯
-
-📋 *1. PENGADUAN*
-💬 *2. ASPIRASI*
-📢 *3. INFORMASI*
-🔎 *4. CEK PENGADUAN*
-ℹ️ *5. INFORMASI PELAYANAN*
-👮 *6. HUBUNGI PETUGAS*
-
-_Ketik angka 1–6 sesuai layanan yang Anda perlukan._
-
-_Ketik *0* untuk kembali ke MENU._`;
+const client = new Client({
+  authStrategy: new LocalAuth({ clientId: 'yonif-tp-953' }),
+  puppeteer: {
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox']
+  }
+});
 
 const sessions = new Map();
+const welcome = `*🇮🇩 SELAMAT DATANG DI PORTAL PENGADUAN DAN ASPIRASI MASYARAKAT
+YONIF TP 953/HARIMAU RAWA 🇮🇩*
 
-function loadData(){ return JSON.parse(fs.readFileSync(DATA,'utf8')); }
-function saveData(d){ fs.writeFileSync(DATA, JSON.stringify(d,null,2)); }
-function nextId(){
-  const d=loadData();
-  const n=d.length+1;
-  return `ADU-${new Date().getFullYear()}-${String(n).padStart(4,'0')}`;
+Portal ini merupakan sarana komunikasi masyarakat untuk menyampaikan laporan, pengaduan, informasi, serta aspirasi. Kami akan menerima dan menindaklanjutinya sesuai ketentuan yang berlaku
+
+*Apakah ada yang bisa kami bantu?*`;
+
+const menuText = `📋 *MENU LAYANAN MASYARAKAT*
+
+Silakan pilih layanan yang Anda butuhkan:
+
+1️⃣ *BUAT PENGADUAN*
+2️⃣ *ASPIRASI MASYARAKAT*
+3️⃣ *INFORMASI*
+4️⃣ *CEK STATUS PENGADUAN*
+5️⃣ *KONTAK PETUGAS*
+6️⃣ *BANTUAN*
+
+Balas dengan angka *1–6*.`;
+
+async function sendMenu(msg) {
+  // Buttons/List support varies by WhatsApp Web/client version.
+  // If interactive messages are unavailable, numbered replies still work.
+  try {
+    const buttons = new Buttons(
+      menuText,
+      [
+        { body: '1️⃣ Buat Pengaduan' },
+        { body: '2️⃣ Aspirasi' },
+        { body: '3️⃣ Informasi' }
+      ],
+      'Portal YONIF TP 953',
+      'Pilih layanan'
+    );
+    await msg.reply(buttons);
+    await msg.reply('➡️ Untuk layanan 4–6, balas angka *4*, *5*, atau *6*.');
+  } catch {
+    await msg.reply(menuText);
+  }
 }
 
-async function sendMenu(sock,jid){ await sock.sendMessage(jid,{text:OPENING}); await sock.sendMessage(jid,{text:MENU}); }
-
-async function handle(sock,msg){
-  if (!msg.message || msg.key.fromMe) return;
-  const jid=msg.key.remoteJid;
-  if (!jid || jid.endsWith('@g.us')) return;
-  const text=(msg.message.conversation || msg.message.extendedTextMessage?.text || '').trim();
-  if (!text) return;
-  const low=text.toLowerCase();
-
-  if(['hallo','selamat malam pak','selamat malam buk','selamat malam','selamat pagi pak','selamat pagi buk ','selamat pagi','selamt siang pak','selamat siang buk','selamat siang','hallo ','P','','',].includes(low) || text==='0'){
-    sessions.delete(jid); return sendMenu(sock,jid);
-  }
-
-  const state=sessions.get(jid);
-
-  if(!state){
-    if(text==='1'){
-      sessions.set(jid,{mode:'complaint',step:0});
-      return sock.sendMessage(jid,{text:`📝 *LAYANAN PENGADUAN*\n\nSilakan kirim pengaduan dengan format:\n\nNama:\nNo. WhatsApp:\nLokasi:\nWaktu Kejadian:\nIsi Pengaduan:\nBukti Pendukung: (jika ada)\n\nKirim dalam satu pesan.\n\nKetik *0* untuk kembali ke MENU.`});
-    }
-    if(text==='2'){ sessions.set(jid,{mode:'aspirasi'}); return sock.sendMessage(jid,{text:`💬 *LAYANAN ASPIRASI*\n\nSilakan tuliskan saran, masukan, atau aspirasi Anda.\n\nKetik *0* untuk kembali ke MENU.`}); }
-    if(text==='3'){ sessions.set(jid,{mode:'informasi'}); return sock.sendMessage(jid,{text:`📢 *LAYANAN INFORMASI*\n\nSilakan sampaikan informasi yang ingin dilaporkan. Sertakan waktu, lokasi, kronologi, serta foto/video jika tersedia.\n\nKetik *0* untuk kembali ke MENU.`}); }
-    if(text==='4'){ sessions.set(jid,{mode:'cek'}); return sock.sendMessage(jid,{text:`🔎 *CEK STATUS PENGADUAN*\n\nMasukkan Nomor Pengaduan, contoh:\n*ADU-2026-0001*\n\nKetik *0* untuk kembali ke MENU.`}); }
-    if(text==='5'){ return sock.sendMessage(jid,{text:`ℹ️ *INFORMASI PELAYANAN*\n\nLayanan ini digunakan untuk menerima pengaduan, aspirasi, dan informasi masyarakat. Setiap laporan akan diterima dan ditindaklanjuti sesuai ketentuan yang berlaku.\n\nKetik *0* untuk kembali ke MENU.`}); }
-    if(text==='6'){ sessions.set(jid,{mode:'petugas'}); return sock.sendMessage(jid,{text:`👮 *BANTUAN / HUBUNGI PETUGAS*\n\nSilakan tuliskan pertanyaan atau kebutuhan Anda. Pesan akan diterima oleh sistem pelayanan.\n\nKetik *0* untuk kembali ke MENU.`}); }
-    return sock.sendMessage(jid,{text:`Maaf, pilihan tidak dikenali.\n\nSilakan ketik *selamat pagi/selamat siang/selamat malam* untuk menampilkan menu layanan.`});
-  }
-
-  if(state.mode==='complaint'){
-    const id=nextId();
-    const d=loadData();
-    d.push({id,phone:jid.replace('@s.whatsapp.net',''),text,status:'Diterima',createdAt:new Date().toISOString()});
-    saveData(d); sessions.delete(jid);
-    return sock.sendMessage(jid,{text:`✅ *PENGADUAN BERHASIL DITERIMA*\n\nNomor Pengaduan:\n*${id}*\n\nPengaduan Anda telah diterima dan akan diproses sesuai ketentuan yang berlaku.\n\n📌 Simpan nomor pengaduan untuk pengecekan status.\n\nKetik *0* untuk kembali ke MENU.`});
-  }
-
-  if(state.mode==='aspirasi'){
-    sessions.delete(jid); return sock.sendMessage(jid,{text:`✅ *ASPIRASI TELAH DITERIMA*\n\nTerima kasih atas aspirasi, saran, dan masukan yang Anda sampaikan.\n\nKetik *0* untuk kembali ke MENU.`});
-  }
-
-  if(state.mode==='informasi'){
-    sessions.delete(jid); return sock.sendMessage(jid,{text:`✅ *INFORMASI TELAH DITERIMA*\n\nTerima kasih. Informasi Anda telah diterima oleh sistem pelayanan.\n\nKetik *0* untuk kembali ke MENU.`});
-  }
-
-  if(state.mode==='cek'){
-    const d=loadData(); const found=d.find(x=>x.id.toLowerCase()===low);
-    sessions.delete(jid);
-    if(!found) return sock.sendMessage(jid,{text:`❌ Nomor pengaduan *${text}* tidak ditemukan.\n\nPastikan nomor yang dimasukkan benar.\n\nKetik *0* untuk kembali ke MENU.`});
-    return sock.sendMessage(jid,{text:`🔎 *STATUS PENGADUAN*\n\nNomor: *${found.id}*\nStatus: *${found.status}*\nTanggal: ${new Date(found.createdAt).toLocaleString('id-ID')}\n\nKetik *0* untuk kembali ke MENU.`});
-  }
-
-  sessions.delete(jid);
-  return sock.sendMessage(jid,{text:`✅ Pesan Anda telah diterima.\n\nKetik *0* untuk kembali ke MENU.`});
+async function startChat(msg) {
+  await msg.reply(welcome);
+  await sendMenu(msg);
 }
 
-async function start(){
-  const {state,saveCreds}=await useMultiFileAuthState('./auth_info');
-  const {version}=await fetchLatestBaileysVersion();
-  const sock=makeWASocket({auth:state,version,logger:P({level:'silent'}),printQRInTerminal:false});
-  sock.ev.on('creds.update',saveCreds);
-  sock.ev.on('connection.update',({connection,lastDisconnect,qr})=>{
-    if(qr){ console.log('\nSCAN QR INI DENGAN WHATSAPP > PERANGKAT TERTAUT:\n'); qrcode.generate(qr,{small:true}); }
-    if(connection==='open') console.log('\nBOT WHATSAPP AKTIF ✅');
-    if(connection==='close'){
-      const code=lastDisconnect?.error?.output?.statusCode;
-      if(code!==DisconnectReason.loggedOut) start(); else console.log('Sesi logout. Hapus folder auth_info lalu jalankan ulang.');
-    }
-  });
-  sock.ev.on('messages.upsert',async({messages})=>{
-    for(const msg of messages){ try{await handle(sock,msg);}catch(e){console.error(e);} }
-  });
+async function handleChoice(msg, choice) {
+  const chatId = msg.from;
+
+  if (choice === '1') {
+    sessions.set(chatId, { type: 'pengaduan', step: 1, data: {} });
+    return msg.reply(`📝 *BUAT PENGADUAN*\n\nSilakan kirim *nama lengkap* Anda.`);
+  }
+  if (choice === '2') {
+    sessions.set(chatId, { type: 'aspirasi', step: 1, data: {} });
+    return msg.reply(`💡 *ASPIRASI MASYARAKAT*\n\nSilakan kirim *nama lengkap* Anda.`);
+  }
+  if (choice === '3') {
+    return msg.reply(`ℹ️ *INFORMASI PELAYANAN*\n\nLayanan ini menerima pengaduan, laporan, informasi, dan aspirasi masyarakat.\n\nUntuk kembali ke menu, kirim pesan apa saja.`);
+  }
+  if (choice === '4') {
+    return msg.reply(`🔎 *CEK STATUS PENGADUAN*\n\nSilakan kirim *nomor/tiket pengaduan* Anda.\n\nCatatan: versi tanpa database/admin belum dapat melakukan pencarian status secara nyata.`);
+  }
+  if (choice === '5') {
+    return msg.reply(`👮 *KONTAK PETUGAS*\n\nSilakan hubungi petugas pelayanan melalui nomor WhatsApp resmi yang ditetapkan oleh satuan.\n\nGanti teks ini dengan nomor/kontak resmi Anda.`);
+  }
+  if (choice === '6') {
+    return msg.reply(`❓ *BANTUAN*\n\nKetik angka:\n1️⃣ Pengaduan\n2️⃣ Aspirasi\n3️⃣ Informasi\n4️⃣ Cek Status\n5️⃣ Kontak Petugas\n6️⃣ Bantuan\n\nAnda tidak perlu mengetik kata “menu”.`);
+  }
+  return sendMenu(msg);
 }
-start();
+
+async function handleSession(msg, s) {
+  if (s.step === 1) {
+    s.data.nama = msg.body.trim();
+    s.step = 2;
+    return msg.reply('Silakan kirim *nomor HP yang dapat dihubungi*.');
+  }
+  if (s.step === 2) {
+    s.data.hp = msg.body.trim();
+    s.step = 3;
+    return msg.reply('Silakan tuliskan *isi pengaduan/aspirasi* Anda.');
+  }
+  if (s.step === 3) {
+    s.data.isi = msg.body.trim();
+    s.step = 4;
+    return msg.reply('Jika ada, kirim *lokasi/kejadian*. Jika tidak ada, balas *-*.');
+  }
+  if (s.step === 4) {
+    s.data.lokasi = msg.body.trim();
+    const kode = `953-${Date.now().toString().slice(-6)}`;
+    sessions.delete(msg.from);
+    return msg.reply(
+      `✅ *DATA TELAH DITERIMA*\n\n` +
+      `Nomor/Tiket: *${kode}*\n` +
+      `Nama: ${s.data.nama}\n` +
+      `HP: ${s.data.hp}\n` +
+      `Isi: ${s.data.isi}\n` +
+      `Lokasi: ${s.data.lokasi}\n\n` +
+      `Terima kasih. Simpan nomor tiket tersebut untuk referensi.`
+    );
+  }
+}
+
+client.on('qr', qr => {
+  console.log('\\nScan QR berikut menggunakan WhatsApp di HP Anda:\\n');
+  qrcode.generate(qr, { small: true });
+});
+
+client.on('ready', () => {
+  console.log('✅ Bot WhatsApp YONIF TP 953 siap digunakan.');
+});
+
+client.on('auth_failure', msg => console.error('❌ Autentikasi gagal:', msg));
+client.on('disconnected', reason => console.log('⚠️ WhatsApp terputus:', reason));
+
+client.on('message', async msg => {
+  if (msg.fromMe || msg.from.endsWith('@g.us') || msg.from === 'status@broadcast') return;
+
+  const text = msg.body.trim();
+  const existing = sessions.get(msg.from);
+
+  try {
+    // Jika sedang mengisi formulir, lanjutkan sesi.
+    if (existing) return await handleSession(msg, existing);
+
+    // Pesan pertama apa pun -> pembuka + menu.
+    const chat = await msg.getChat();
+    const lastMessages = await chat.fetchMessages({ limit: 5 });
+    const isFirstBotInteraction = !lastMessages.some(m => m.fromMe);
+
+    // Untuk memastikan menu selalu mudah diakses, angka 1-6 langsung diproses.
+    if (/^[1-6]$/.test(text)) return await handleChoice(msg, text);
+
+    await startChat(msg);
+  } catch (err) {
+    console.error(err);
+    await msg.reply('⚠️ Terjadi kesalahan. Silakan kirim pesan kembali.');
+  }
+});
+
+client.initialize();
